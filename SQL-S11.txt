@@ -1,0 +1,6 @@
+1. I need to get the students familiar with JOIN types and the difference
+between them to be able to join multiple tables into one dataset.
+2. The next lecture should be on sub-queries and CTEs.
+3. The third lecture should be on Window functions.
+4. Data cleaning using SQL.
+5. Capstone project - where we should apply the concept of data warehousing using SQL.
