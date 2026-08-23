@@ -548,3 +548,132 @@ LEFT JOIN (
    AND dpr.PromotionName = UsedCombos.PromotionName
 WHERE UsedCombos.ProductCategoryName IS NULL;
 
+-- =====================================================================
+-- Final Thought
+-- =====================================================================
+-- We always start at a specific starting point that maybe customer analysis
+-- we need to analyze the customers with their orders and sales amount
+-- then we can start with the customer table on the left hand then start
+-- left joining the orders table with the proper WHERE clause that enable us
+-- to build any type of JOIN we need.
+
+-- =====================================================================
+-- CASE STUDY: LEFT JOIN vs INNER JOIN — Multi-Table Customer Analysis
+-- =====================================================================
+-- Business context:
+-- The customer analytics team wants a "Customer 360" snapshot: for
+-- EVERY customer, show their name, total number of orders, total
+-- revenue, and how many distinct product categories they've bought
+-- from — one row per customer, no exceptions.
+--
+-- The catch: an analyst first built this by chaining INNER JOINs the
+-- whole way through the chain — DimCustomer -> FactOnlineSales ->
+-- DimProduct -> DimProductSubcategory -> DimProductCategory. Customers
+-- started disappearing from the report for TWO different reasons, and
+-- it took a while to untangle why:
+--   1. Customers who never placed an order vanished — expected, once
+--      you think about it: no FactOnlineSales row, so INNER JOIN drops
+--      them at the very first join.
+--   2. But a customer who HAD ordered — a real, paid order sitting
+--      right there in FactOnlineSales — was ALSO missing. Their
+--      order's ProductKey happened to be one of the orphaned
+--      references (same ETL issue from the INNER JOIN case study
+--      earlier), so the row got silently dropped THREE joins deep, at
+--      the DimProduct link, long before it ever reached product
+--      category. The customer paid real money and still fell out of
+--      the report.
+--
+-- (Illustration only — don't build the real report this way:)
+--   SELECT dc.CustomerKey, COUNT(DISTINCT fos.SalesOrderNumber)
+--   FROM DimCustomer AS dc
+--   INNER JOIN FactOnlineSales AS fos ON dc.CustomerKey = fos.CustomerKey
+--   INNER JOIN DimProduct AS dp ON fos.ProductKey = dp.ProductKey
+--   GROUP BY dc.CustomerKey;
+--   -- Any customer whose only order references a broken ProductKey
+--   -- disappears here — not just the order, the WHOLE CUSTOMER.
+--
+-- This is the lesson behind today's final thought: with a chain of
+-- INNER JOINs, ANY broken link anywhere in the chain drops the ENTIRE
+-- row — including the one entity you actually care about (the
+-- customer) — not just the piece that failed to match. The fix is to
+-- pick your anchor (the entity the report is ABOUT — here, the
+-- customer), put it on the LEFT, and LEFT JOIN every table after that
+-- outward from it, all the way to the end of the chain.
+--
+-- Your task:
+-- Rebuild the report starting from DimCustomer as the anchor, with
+-- EVERY join after it also a LEFT JOIN, so a customer never disappears
+-- regardless of what's missing or broken further down the chain:
+--   - Customer full name              (DimCustomer)
+--   - Total number of orders          (COUNT DISTINCT SalesOrderNumber)
+--   - Total revenue                   (SUM of SalesAmount)
+--   - Distinct product categories bought from (COUNT DISTINCT ProductCategoryName)
+--
+-- Tables you'll need (LEFT JOIN all the way down, no exceptions):
+--   DimCustomer LEFT JOIN FactOnlineSales        on CustomerKey
+--               LEFT JOIN DimProduct              on ProductKey
+--               LEFT JOIN DimProductSubcategory    on ProductSubcategoryKey
+--               LEFT JOIN DimProductCategory       on ProductCategoryKey
+--
+-- Hint: once you switch to LEFT JOIN for the anchor table, you can't
+-- switch back to INNER JOIN partway through the chain — e.g. LEFT
+-- JOIN to FactOnlineSales, then INNER JOIN to DimProduct — because
+-- that reintroduces the exact same row-dropping bug for any customer
+-- whose order has a broken product reference. The chain is only as
+-- safe as its weakest link.
+--
+-- Bonus (once the base query works):
+-- Add a CustomerStatus column using CASE WHEN: 'No Orders' for
+-- customers with zero orders, 'Active Customer' otherwise — so the
+-- report is usable without anyone having to eyeball which rows are 0.
+--
+-- Write your query below this line.
+-- ---------------------------------------------------------------------
+
+-- =====================================================================
+-- CLEAN SOLUTION
+-- =====================================================================
+
+-- Base task: every customer, LEFT JOINed all the way down the chain.
+SELECT
+    dc.CustomerKey,
+    CONCAT(dc.FirstName, ' ', dc.LastName) AS CustomerName,
+    COUNT(DISTINCT fos.SalesOrderNumber) AS TotalOrders,
+    COALESCE(SUM(fos.SalesAmount), 0) AS TotalRevenue,
+    COUNT(DISTINCT dpc.ProductCategoryName) AS CategoriesPurchased
+FROM DimCustomer AS dc
+LEFT JOIN FactOnlineSales AS fos
+    ON dc.CustomerKey = fos.CustomerKey
+LEFT JOIN DimProduct AS dp
+    ON fos.ProductKey = dp.ProductKey
+LEFT JOIN DimProductSubcategory AS dpsc
+    ON dp.ProductSubcategoryKey = dpsc.ProductSubcategoryKey
+LEFT JOIN DimProductCategory AS dpc
+    ON dpsc.ProductCategoryKey = dpc.ProductCategoryKey
+WHERE dc.CustomerType != 'Company'
+GROUP BY dc.CustomerKey, dc.FirstName, dc.LastName
+ORDER BY TotalRevenue DESC;
+
+-- Bonus: same report, with a CASE WHEN status flag added.
+SELECT
+    dc.CustomerKey,
+    CONCAT(dc.FirstName, ' ', dc.LastName) AS CustomerName,
+    COUNT(DISTINCT fos.SalesOrderNumber) AS TotalOrders,
+    COALESCE(SUM(fos.SalesAmount), 0) AS TotalRevenue,
+    COUNT(DISTINCT dpc.ProductCategoryName) AS CategoriesPurchased,
+    CASE
+        WHEN COUNT(DISTINCT fos.SalesOrderNumber) = 0 THEN 'No Orders'
+        ELSE 'Active Customer'
+    END AS CustomerStatus
+FROM DimCustomer AS dc
+LEFT JOIN FactOnlineSales AS fos
+    ON dc.CustomerKey = fos.CustomerKey
+LEFT JOIN DimProduct AS dp
+    ON fos.ProductKey = dp.ProductKey
+LEFT JOIN DimProductSubcategory AS dpsc
+    ON dp.ProductSubcategoryKey = dpsc.ProductSubcategoryKey
+LEFT JOIN DimProductCategory AS dpc
+    ON dpsc.ProductCategoryKey = dpc.ProductCategoryKey
+WHERE dc.CustomerType != 'Company'
+GROUP BY dc.CustomerKey, dc.FirstName, dc.LastName
+ORDER BY TotalRevenue DESC;
