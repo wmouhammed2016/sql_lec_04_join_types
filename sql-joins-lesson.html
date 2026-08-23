@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SQL Joins — The Relationship Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0b1220;
+    --bg-soft: #0e1626;
+    --panel: #131c30;
+    --panel-raised: #1b2540;
+    --panel-border: #2c3a57;
+    --grid-line: #1c2740;
+    --text-primary: #eceef3;
+    --text-muted: #8793ab;
+    --text-faint: #5b6785;
+    --amber: #f2a93b;
+    --amber-soft: rgba(242,169,59,0.16);
+    --rose: #e2596b;
+    --rose-soft: rgba(226,89,107,0.16);
+    --teal: #4fd1c5;
+    --teal-soft: rgba(79,209,197,0.16);
+    --violet: #9b8cf2;
+    --violet-soft: rgba(155,140,242,0.16);
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 22px;
+    --font-display: 'Space Grotesk', 'Avenir Next', 'Futura', ui-sans-serif, sans-serif;
+    --font-body: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  }
+
+  *{ box-sizing:border-box; }
+
+  html,body{
+    margin:0; padding:0;
+    background:
+      radial-gradient(ellipse 900px 500px at 50% -10%, rgba(155,140,242,0.10), transparent 60%),
+      radial-gradient(ellipse 700px 500px at 100% 100%, rgba(79,209,197,0.06), transparent 60%),
+      var(--bg);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    min-height:100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* faint blueprint grid overlay */
+  body::before{
+    content:"";
+    position:fixed; inset:0;
+    background-image:
+      linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 42px 42px;
+    opacity:0.35;
+    pointer-events:none;
+    z-index:0;
+  }
+
+  button{ font-family:inherit; }
+  :focus-visible{ outline: 2px solid var(--teal); outline-offset: 2px; }
+
+  .app{
+    position:relative;
+    z-index:1;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 28px 24px 64px;
+  }
+
+  /* ---------- header ---------- */
+  .site-header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+    flex-wrap: wrap;
+  }
+  .brand{
+    font-family: var(--font-display);
+    font-weight:700;
+    letter-spacing: -0.02em;
+  }
+  .brand .eyebrow{
+    display:block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--violet);
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  .brand h1{
+    margin:0;
+    font-size: clamp(24px, 3.4vw, 34px);
+    line-height:1.05;
+  }
+  .header-meta{
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align:right;
+    line-height:1.6;
+  }
+  .header-meta .count-visited{ color: var(--teal); font-weight:600; }
+
+  /* ---------- views ---------- */
+  .view{ display:none; }
+  .view.active{ display:block; }
+
+  /* ---------- MAP VIEW ---------- */
+  #map-intro{
+    color: var(--text-muted);
+    font-size: 15px;
+    max-width: 640px;
+    margin: 0 0 8px;
+    line-height:1.55;
+  }
+  .map-wrap{
+    position:relative;
+    border:1px solid var(--panel-border);
+    border-radius: var(--radius-lg);
+    background: linear-gradient(180deg, var(--panel), var(--bg-soft));
+    overflow:hidden;
+    padding: 6px;
+  }
+  .map-wrap svg{ width:100%; height:auto; display:block; }
+
+  .join-node{ cursor:pointer; }
+  .join-node .card-bg{
+    fill: var(--panel-raised);
+    stroke: var(--panel-border);
+    stroke-width: 1.5;
+    transition: stroke 0.18s ease, filter 0.18s ease;
+  }
+  .join-node:hover .card-bg, .join-node:focus .card-bg{
+    stroke: var(--node-color, var(--amber));
+    filter: drop-shadow(0 0 10px rgba(242,169,59,0.25));
+  }
+  .join-node .card-title{
+    font-family: var(--font-display);
+    font-weight:700;
+    fill: var(--text-primary);
+  }
+  .join-node .card-sub{
+    font-family: var(--font-mono);
+    fill: var(--text-faint);
+  }
+  .join-node .check-badge{ opacity:0; transition: opacity 0.25s ease; }
+  .join-node.visited .check-badge{ opacity:1; }
+
+  .connector-line{
+    stroke: var(--panel-border);
+    stroke-width: 1.5;
+    fill:none;
+  }
+  .connector-dot{ fill: var(--bg-soft); stroke: var(--panel-border); stroke-width:1.5; }
+  .hub-ring{ fill: var(--panel-raised); stroke: var(--violet); stroke-width: 1.5; }
+  .hub-label{
+    font-family: var(--font-display);
+    font-weight:700;
+    fill: var(--text-primary);
+    text-anchor:middle;
+  }
+  .hub-sub{
+    font-family: var(--font-mono);
+    fill: var(--violet);
+    text-anchor:middle;
+    letter-spacing: 0.08em;
+  }
+
+  .map-legend{
+    display:flex; gap:18px; flex-wrap:wrap;
+    margin-top:14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .map-legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .map-legend i{ width:9px; height:9px; border-radius:2px; display:inline-block; }
+
+  /* ---------- DETAIL VIEW ---------- */
+  .detail-header{
+    display:flex; align-items:center; gap:14px;
+    margin-bottom: 18px; flex-wrap:wrap;
+  }
+  .back-btn{
+    background: var(--panel-raised);
+    border:1px solid var(--panel-border);
+    color: var(--text-primary);
+    padding: 9px 14px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    cursor:pointer;
+    display:inline-flex; align-items:center; gap:8px;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+  }
+  .back-btn:hover{ border-color: var(--teal); transform: translateX(-2px); }
+
+  .detail-title-block{ flex:1; min-width:200px; }
+  .detail-title-block .eyebrow{
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing:0.14em;
+    text-transform:uppercase;
+    color: var(--type-color, var(--amber));
+    margin-bottom:4px;
+  }
+  .detail-title-block h2{
+    font-family: var(--font-display);
+    margin:0;
+    font-size: clamp(22px, 3vw, 30px);
+    letter-spacing:-0.01em;
+  }
+
+  .progress-rail{ display:flex; gap:6px; }
+  .progress-dot{
+    width:10px; height:10px; border-radius:50%;
+    background: var(--panel-border);
+    border: 1px solid var(--panel-border);
+    transition: background 0.2s ease;
+  }
+  .progress-dot.done{ background: var(--teal); border-color: var(--teal); }
+  .progress-dot.current{ background: var(--type-color, var(--amber)); border-color: var(--type-color, var(--amber)); }
+
+  .tabs{
+    display:flex; gap:4px;
+    border-bottom: 1px solid var(--panel-border);
+    margin-bottom: 22px;
+    overflow-x:auto;
+  }
+  .tab-btn{
+    background:none; border:none;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 11px 16px;
+    cursor:pointer;
+    border-bottom: 2px solid transparent;
+    white-space:nowrap;
+    display:flex; align-items:center; gap:8px;
+    transition: color 0.15s ease;
+  }
+  .tab-btn .tab-num{
+    font-size:10px; color: var(--text-faint);
+  }
+  .tab-btn:hover{ color: var(--text-primary); }
+  .tab-btn.active{
+    color: var(--text-primary);
+    border-bottom-color: var(--type-color, var(--amber));
+  }
+
+  .tab-panel{ display:none; animation: fadeIn 0.25s ease; }
+  .tab-panel.active{ display:block; }
+  @keyframes fadeIn{ from{ opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);} }
+
+  .panel-card{
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius-lg);
+    padding: 26px;
+  }
+  @media (max-width: 640px){ .panel-card{ padding: 18px; } }
+
+  /* concept tab */
+  .concept-grid{ display:grid; grid-template-columns: 1.3fr 1fr; gap: 28px; }
+  @media (max-width: 800px){ .concept-grid{ grid-template-columns: 1fr; } }
+  .concept-text p{ line-height:1.65; color: var(--text-primary); font-size:15.5px; }
+  .concept-text .lede{ font-size:17px; color:var(--text-primary); }
+  .use-cases{ margin-top:18px; }
+  .use-cases h4{
+    font-family: var(--font-mono); font-size:12px; letter-spacing:0.1em;
+    text-transform:uppercase; color: var(--text-muted); margin: 0 0 10px;
+  }
+  .use-cases ul{ margin:0; padding-left:0; list-style:none; display:flex; flex-direction:column; gap:10px; }
+  .use-cases li{
+    background: var(--panel-raised);
+    border:1px solid var(--panel-border);
+    border-left: 3px solid var(--type-color, var(--amber));
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size:14px;
+    line-height:1.5;
+  }
+  .venn-stage{
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    gap:14px; padding-top: 4px;
+  }
+  .venn-caption{
+    font-family: var(--font-mono); font-size:12px; color: var(--text-muted);
+    text-align:center; max-width:220px;
+  }
+  .row-count-fact{
+    font-family: var(--font-mono); font-size: 12px; color: var(--type-color, var(--amber));
+    background: var(--panel-raised); border:1px solid var(--panel-border);
+    padding:8px 12px; border-radius: 8px; text-align:center;
+  }
+
+  /* simulation tab */
+  .sim-toolbar{ display:flex; gap:10px; align-items:center; margin-bottom:18px; flex-wrap:wrap; }
+  .sim-btn{
+    background: var(--panel-raised);
+    border:1px solid var(--panel-border);
+    color: var(--text-primary);
+    padding: 9px 16px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size:13px;
+    cursor:pointer;
+    transition: border-color 0.15s ease;
+  }
+  .sim-btn:hover{ border-color: var(--type-color, var(--amber)); }
+  .sim-btn:disabled{ opacity:0.4; cursor:not-allowed; }
+  .sim-btn.primary{ background: var(--type-color, var(--amber)); color:#0b1220; border-color: transparent; font-weight:600; }
+  .sim-status{
+    font-family: var(--font-mono); font-size:12px; color: var(--text-muted);
+    margin-left:auto;
+  }
+
+  .sim-tables{
+    display:grid; grid-template-columns: 1fr 1fr; gap: 24px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 760px){ .sim-tables{ grid-template-columns: 1fr; } }
+  .sim-table-block h4{
+    font-family: var(--font-mono); font-size:12px; letter-spacing:0.08em;
+    text-transform:uppercase; color: var(--text-muted); margin: 0 0 8px;
+    display:flex; justify-content:space-between;
+  }
+  table.data-table{
+    width:100%; border-collapse:collapse;
+    font-family: var(--font-mono); font-size: 13px;
+    background: var(--panel-raised);
+    border-radius: 10px; overflow:hidden;
+    border: 1px solid var(--panel-border);
+  }
+  table.data-table th{
+    background: var(--bg-soft);
+    color: var(--text-muted);
+    text-align:left;
+    padding: 8px 10px;
+    font-weight:500;
+    font-size: 11px;
+    letter-spacing:0.04em;
+    text-transform:uppercase;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  table.data-table td{
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--panel-border);
+    color: var(--text-primary);
+  }
+  table.data-table tr:last-child td{ border-bottom:none; }
+  table.data-table td.null-cell{ color: var(--text-faint); font-style:italic; }
+  tr.row-scanning td{ background: rgba(155,140,242,0.14); }
+  tr.row-matched td{ background: var(--amber-soft); }
+  tr.row-matched-teal td{ background: var(--teal-soft); }
+  tr.row-unmatched td{ background: var(--rose-soft); }
+  tr.row-rejected td{ background: rgba(226,89,107,0.10); opacity:0.45; text-decoration: line-through; }
+  tr.row-dim td{ opacity: 0.35; }
+
+  .sim-feed{
+    font-family: var(--font-mono); font-size: 12.5px;
+    color: var(--text-muted);
+    background: var(--bg-soft);
+    border:1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    min-height: 20px;
+    margin-bottom: 20px;
+  }
+  .sim-feed .hl{ color: var(--type-color, var(--amber)); font-weight:600; }
+
+  .sim-result h4{
+    font-family: var(--font-mono); font-size:12px; letter-spacing:0.08em;
+    text-transform:uppercase; color: var(--text-muted); margin: 0 0 8px;
+  }
+  .result-row-enter{ animation: rowEnter 0.4s ease; }
+  @keyframes rowEnter{ from{ opacity:0; transform: translateY(-6px);} to{ opacity:1; transform:translateY(0);} }
+
+  /* example tab */
+  .example-scenario{
+    font-size:15.5px; line-height:1.6; margin-bottom:18px;
+    padding: 14px 16px;
+    background: var(--panel-raised);
+    border-left: 3px solid var(--type-color, var(--amber));
+    border-radius: 8px;
+  }
+  pre.code-block{
+    background: #0a0f1c;
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    overflow-x:auto;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height:1.6;
+    margin: 0 0 20px;
+  }
+  .code-kw{ color: #9b8cf2; }
+  .code-fn{ color: #4fd1c5; }
+  .code-str{ color: #f2a93b; }
+  .code-com{ color: #5b6785; }
+
+  .example-result h4{
+    font-family: var(--font-mono); font-size:12px; letter-spacing:0.08em;
+    text-transform:uppercase; color: var(--text-muted); margin: 0 0 8px;
+  }
+
+  /* check tab */
+  .check-q{ font-size:16.5px; line-height:1.5; margin-bottom:18px; }
+  .check-options{ display:flex; flex-direction:column; gap:10px; margin-bottom:18px; }
+  .check-option{
+    text-align:left;
+    background: var(--panel-raised);
+    border:1px solid var(--panel-border);
+    color: var(--text-primary);
+    padding: 12px 16px;
+    border-radius: 10px;
+    font-family: var(--font-mono);
+    font-size:14px;
+    cursor:pointer;
+    transition: border-color 0.15s ease;
+  }
+  .check-option:hover{ border-color: var(--type-color, var(--amber)); }
+  .check-option.correct{ border-color: var(--teal); background: var(--teal-soft); }
+  .check-option.incorrect{ border-color: var(--rose); background: var(--rose-soft); }
+  .check-option:disabled{ cursor:default; }
+  .check-feedback{
+    font-size:14.5px; line-height:1.6;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--panel-raised);
+    border: 1px solid var(--panel-border);
+    display:none;
+  }
+  .check-feedback.show{ display:block; }
+  .check-feedback.good{ border-color: var(--teal); }
+  .check-feedback.bad{ border-color: var(--rose); }
+
+  .next-nav{
+    display:flex; justify-content:flex-end; margin-top:24px;
+  }
+  .next-btn{
+    background: var(--type-color, var(--amber));
+    color:#0b1220; border:none;
+    padding: 11px 20px; border-radius: var(--radius-sm);
+    font-family: var(--font-mono); font-weight:600; font-size:13px;
+    cursor:pointer; display:inline-flex; align-items:center; gap:8px;
+  }
+
+  .sr-only{
+    position:absolute; width:1px;height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{ animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="site-header">
+    <div class="brand">
+      <span class="eyebrow">SQL &middot; Data Analysis Track</span>
+      <h1>The Join Atlas</h1>
+    </div>
+    <div class="header-meta">
+      Click a table on the map to open its lesson<br>
+      Visited: <span class="count-visited" id="visited-count">0</span> / 7
+    </div>
+  </header>
+
+  <!-- ================= MAP VIEW ================= -->
+  <section class="view active" id="view-map">
+    <p id="map-intro">Every JOIN answers the same question: <em>how should rows from one table meet rows from another?</em> Click any node below to explore that relationship in depth — concept, live simulation, real-world query, and a quick check.</p>
+    <div class="map-wrap">
+      <svg id="map-svg" viewBox="0 0 1000 700" xmlns="http://www.w3.org/2000/svg" role="list" aria-label="Map of SQL join types"></svg>
+    </div>
+    <div class="map-legend" id="map-legend"></div>
+  </section>
+
+  <!-- ================= DETAIL VIEW ================= -->
+  <section class="view" id="view-detail">
+    <div class="detail-header">
+      <button class="back-btn" id="back-to-map" aria-label="Back to map">&larr; Map</button>
+      <div class="detail-title-block">
+        <div class="eyebrow" id="detail-eyebrow">Join type</div>
+        <h2 id="detail-title">—</h2>
+      </div>
+      <div class="progress-rail" id="progress-rail" aria-label="Lesson progress across all join types"></div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="concept" role="tab"><span class="tab-num">01</span> Concept</button>
+      <button class="tab-btn" data-tab="simulate" role="tab"><span class="tab-num">02</span> Simulate</button>
+      <button class="tab-btn" data-tab="example" role="tab"><span class="tab-num">03</span> Real-world</button>
+      <button class="tab-btn" data-tab="check" role="tab"><span class="tab-num">04</span> Quick check</button>
+    </nav>
+
+    <div class="tab-panel active" id="panel-concept"></div>
+    <div class="tab-panel" id="panel-simulate"></div>
+    <div class="tab-panel" id="panel-example"></div>
+    <div class="tab-panel" id="panel-check"></div>
+  </section>
+
+</div>
+<script>
+/* ============================================================
+   DATA
+   ============================================================ */
+const CUSTOMERS = [
+  { customer_id: 1, name: "Amara Osei",     city: "Accra"     },
+  { customer_id: 2, name: "Liu Wei",        city: "Shanghai"  },
+  { customer_id: 3, name: "Priya Nair",     city: "Mumbai"    },
+  { customer_id: 4, name: "Carlos Mendes",  city: "Lisbon"    },
+  { customer_id: 5, name: "Sofia Rossi",    city: "Milan"     }
+];
+
+const ORDERS = [
+  { order_id: 101, customer_id: 1, product: "Laptop",   amount: 950 },
+  { order_id: 102, customer_id: 1, product: "Mouse",    amount: 25  },
+  { order_id: 103, customer_id: 2, product: "Keyboard", amount: 60  },
+  { order_id: 104, customer_id: 3, product: "Monitor",  amount: 210 },
+  { order_id: 105, customer_id: 6, product: "Webcam",   amount: 45  }
+];
+
+const SIZES  = [ { size_id: 1, label: "S" }, { size_id: 2, label: "M" }, { size_id: 3, label: "L" } ];
+const COLORS = [ { color_id: 1, label: "Black" }, { color_id: 2, label: "White" }, { color_id: 3, label: "Red" } ];
+
+const EMPLOYEES = [
+  { employee_id: 1, name: "Diane Okafor",  manager_id: null },
+  { employee_id: 2, name: "Marcus Webb",   manager_id: 1    },
+  { employee_id: 3, name: "Elena Petrova", manager_id: 1    },
+  { employee_id: 4, name: "Tariq Hassan",  manager_id: 2    },
+  { employee_id: 5, name: "Noor Aziz",     manager_id: 2    },
+  { employee_id: 6, name: "Jonas Kim",     manager_id: 3    }
+];
+
+/* ============================================================
+   PURE JOIN ENGINES — operate on raw arrays, no hardcoded results
+   ============================================================ */
+function innerJoin(left, right, kl, kr){
+  const out = [];
+  for (const l of left) for (const r of right) if (l[kl] === r[kr]) out.push({ left:l, right:r });
+  return out;
+}
+function leftJoin(left, right, kl, kr){
+  const out = [];
+  for (const l of left){
+    const matches = right.filter(r => r[kr] === l[kl]);
+    if (matches.length) matches.forEach(r => out.push({ left:l, right:r }));
+    else out.push({ left:l, right:null });
+  }
+  return out;
+}
+function rightJoin(left, right, kl, kr){
+  const out = [];
+  for (const r of right){
+    const matches = left.filter(l => l[kl] === r[kr]);
+    if (matches.length) matches.forEach(l => out.push({ left:l, right:r }));
+    else out.push({ left:null, right:r });
+  }
+  return out;
+}
+function fullOuterJoin(left, right, kl, kr){
+  const out = leftJoin(left, right, kl, kr).slice();
+  right.forEach(r => {
+    const hasMatch = left.some(l => l[kl] === r[kr]);
+    if (!hasMatch) out.push({ left:null, right:r });
+  });
+  return out;
+}
+function antiJoin(left, right, kl, kr){
+  return left.filter(l => !right.some(r => r[kr] === l[kl])).map(l => ({ left:l, right:null }));
+}
+function crossJoin(left, right){
+  const out = [];
+  for (const l of left) for (const r of right) out.push({ left:l, right:r });
+  return out;
+}
+
+/* Step lists for the animated simulation — consistent with the engines above */
+function getSteps(mode, left, right, kl, kr){
+  const steps = [];
+  if (mode === "right"){
+    right.forEach(r => {
+      const matches = left.filter(l => l[kl] === r[kr]);
+      steps.push({ side:"right", row:r, matches, unmatched: matches.length === 0 });
+    });
+  } else if (mode === "cross"){
+    left.forEach(l => steps.push({ side:"left", row:l, matches: right, unmatched:false, cross:true }));
+  } else if (mode === "anti"){
+    left.forEach(l => {
+      const matches = right.filter(r => r[kr] === l[kl]);
+      steps.push({ side:"left", row:l, matches, unmatched: matches.length === 0, isAnti:true });
+    });
+  } else {
+    left.forEach(l => {
+      const matches = right.filter(r => r[kr] === l[kl]);
+      steps.push({ side:"left", row:l, matches, unmatched: matches.length === 0 });
+    });
+    if (mode === "full"){
+      right.forEach(r => {
+        const hasMatch = left.some(l => l[kl] === r[kr]);
+        if (!hasMatch) steps.push({ side:"right", row:r, matches:[], unmatched:true, rightOnly:true });
+      });
+    }
+  }
+  return steps;
+}
+
+function runJoinEngine(mode, left, right, kl, kr){
+  if (mode === "inner") return innerJoin(left, right, kl, kr);
+  if (mode === "left")  return leftJoin(left, right, kl, kr);
+  if (mode === "right") return rightJoin(left, right, kl, kr);
+  if (mode === "full")  return fullOuterJoin(left, right, kl, kr);
+  if (mode === "anti")  return antiJoin(left, right, kl, kr);
+  if (mode === "cross") return crossJoin(left, right);
+  return [];
+}
+
+/* ============================================================
+   LESSON CONTENT — one entry per join type
+   ============================================================ */
+const JOIN_ORDER = ["inner","left","right","full","anti","self","cross"];
+
+const JOIN_CONFIG = {
+
+  inner: {
+    name: "INNER JOIN", short: "Only the matches", color: "var(--amber)", venn: "overlap",
+    leftLabel: "Customers", rightLabel: "Orders", kl: "customer_id", kr: "customer_id",
+    left: CUSTOMERS, right: ORDERS, mode: "inner",
+    concept: `<p class="lede">An INNER JOIN keeps only the rows that have a match on <em>both</em> sides of the join condition.</p>
+      <p>If a customer has never placed an order, they're left out entirely. If an order references a customer who doesn't exist, that order is left out too. What remains is the intersection — rows the two tables agree on.</p>`,
+    useCases: [
+      "Sales report: transactions paired with the product catalog, showing only products that actually exist",
+      "Enrollment list: students shown together with the courses they're actively taking",
+      "Payroll run: employees matched to the department they're currently assigned to"
+    ],
+    sql: `<span class="code-kw">SELECT</span> c.name, o.product, o.amount
+<span class="code-kw">FROM</span> customers c
+<span class="code-kw">INNER JOIN</span> orders o
+  <span class="code-kw">ON</span> c.customer_id = o.customer_id;`,
+    scenario: "Finance wants a clean revenue report — real orders, matched to real customers, nothing dangling on either side.",
+    checkQ: "Customers has 5 rows and Orders has 5 rows, but only 4 of the customer_ids actually line up between them. How many rows does the INNER JOIN return?",
+    checkOptions: ["10", "5", "4", "0"], correctIndex: 2,
+    checkExplain: "INNER JOIN only keeps rows where the join key matches on both sides. Amara's 2 orders + Liu Wei's 1 + Priya's 1 = 4 matched rows. Carlos and Sofia (no orders) and order 105 (unknown customer) are all dropped."
+  },
+
+  left: {
+    name: "LEFT JOIN", short: "Everything on the left, matched where possible", color: "var(--amber)", venn: "left-full",
+    leftLabel: "Customers", rightLabel: "Orders", kl: "customer_id", kr: "customer_id",
+    left: CUSTOMERS, right: ORDERS, mode: "left",
+    concept: `<p class="lede">A LEFT JOIN keeps <em>every</em> row from the left table, no matter what. Where a match exists on the right, its columns are filled in; where it doesn't, they come back as NULL.</p>
+      <p>This is the workhorse join for analysts, because "show me everyone, including the ones with zero activity" is one of the most common real business questions there is.</p>`,
+    useCases: [
+      "Every customer, including ones who never ordered — the starting point for churn or re-engagement analysis",
+      "Every product, with its total units sold, including products that sold zero",
+      "Every employee, with their current project — including employees not staffed on anything"
+    ],
+    sql: `<span class="code-kw">SELECT</span> c.name, o.product, o.amount
+<span class="code-kw">FROM</span> customers c
+<span class="code-kw">LEFT JOIN</span> orders o
+  <span class="code-kw">ON</span> c.customer_id = o.customer_id;`,
+    scenario: "Marketing wants a full customer list for a newsletter — including the customers who haven't bought anything yet, so they can be targeted differently.",
+    checkQ: "5 customers, but 2 of them (Carlos and Sofia) have no orders at all, and Amara has 2 orders. How many rows does LEFT JOIN return?",
+    checkOptions: ["4", "5", "6", "7"], correctIndex: 2,
+    checkExplain: "Amara contributes 2 rows (2 orders), Liu Wei 1, Priya 1, and Carlos and Sofia each contribute 1 row with NULL order columns since they have no match. 2+1+1+1+1 = 6."
+  },
+
+  right: {
+    name: "RIGHT JOIN", short: "Everything on the right, matched where possible", color: "var(--teal)", venn: "right-full",
+    leftLabel: "Customers", rightLabel: "Orders", kl: "customer_id", kr: "customer_id",
+    left: CUSTOMERS, right: ORDERS, mode: "right",
+    concept: `<p class="lede">RIGHT JOIN is the mirror image of LEFT JOIN: every row from the right table is kept, matched against the left where possible, NULL where not.</p>
+      <p>In practice, most analysts rarely write RIGHT JOIN on purpose — they just swap the table order and use LEFT JOIN instead, since it reads more naturally. But you'll still meet RIGHT JOIN in generated queries, ORMs, and legacy code, so it's worth recognizing.</p>`,
+    useCases: [
+      "Data quality audit: every order, even ones pointing at a customer_id that no longer exists in the customer master table",
+      "Every transaction paired with its store, including transactions from a store not yet added to the store directory",
+      "Reading someone else's query where the table order was chosen for a different reason than yours"
+    ],
+    sql: `<span class="code-kw">SELECT</span> c.name, o.product, o.amount
+<span class="code-kw">FROM</span> customers c
+<span class="code-kw">RIGHT JOIN</span> orders o
+  <span class="code-kw">ON</span> c.customer_id = o.customer_id;`,
+    scenario: "A data engineer is auditing the Orders table for referential integrity — they want every order to show up, flagging any that reference a customer who doesn't exist.",
+    checkQ: "Orders has 5 rows. One order (105) references a customer_id that doesn't exist in Customers. How many rows does RIGHT JOIN return?",
+    checkOptions: ["4", "5", "6", "9"], correctIndex: 1,
+    checkExplain: "RIGHT JOIN keeps every row from Orders regardless of a match. That's exactly 5 rows — order 105 just shows up with NULL customer columns instead of being dropped."
+  },
+
+  full: {
+    name: "FULL OUTER JOIN", short: "Everything, from both sides", color: "var(--violet)", venn: "union",
+    leftLabel: "Customers", rightLabel: "Orders", kl: "customer_id", kr: "customer_id",
+    left: CUSTOMERS, right: ORDERS, mode: "full",
+    concept: `<p class="lede">FULL OUTER JOIN keeps everything: matched rows from both tables, plus unmatched rows from the left <em>and</em> unmatched rows from the right. Think of it as LEFT JOIN and RIGHT JOIN unioned together.</p>
+      <p>It's the join you reach for when you specifically care about the gaps on both sides at once — not just "who's missing from A" or "who's missing from B", but both questions in one result set.</p>`,
+    useCases: [
+      "Reconciling two systems — customers in the CRM but missing from billing, and billing records with no matching CRM profile, in a single pass",
+      "Comparing this month's active user list to last month's, surfacing both new sign-ups and churned users at once",
+      "Merging two exports from different teams that should describe the same entities but don't perfectly agree"
+    ],
+    sql: `<span class="code-kw">SELECT</span> c.name, o.product, o.amount
+<span class="code-kw">FROM</span> customers c
+<span class="code-kw">FULL OUTER JOIN</span> orders o
+  <span class="code-kw">ON</span> c.customer_id = o.customer_id;`,
+    scenario: "Ops is reconciling the customer master list against the order system after a messy data migration — they need to see every mismatch in both directions at once.",
+    checkQ: "LEFT JOIN alone returns 6 rows here (including Carlos and Sofia with no orders). Order 105 also has no matching customer. How many rows does FULL OUTER JOIN return?",
+    checkOptions: ["5", "6", "7", "11"], correctIndex: 2,
+    checkExplain: "FULL OUTER JOIN = LEFT JOIN's 6 rows, plus any right-side rows that weren't already covered. Order 105 wasn't matched to any customer, so it's added once more: 6 + 1 = 7."
+  },
+
+  anti: {
+    name: "LEFT ANTI JOIN", short: "Only the left rows with no match at all", color: "var(--rose)", venn: "left-only",
+    leftLabel: "Customers", rightLabel: "Orders", kl: "customer_id", kr: "customer_id",
+    left: CUSTOMERS, right: ORDERS, mode: "anti",
+    concept: `<p class="lede">There's no ANTI JOIN keyword in SQL — it's a pattern, built from a LEFT JOIN plus a WHERE clause that keeps only the rows where the right side came back NULL.</p>
+      <p>It answers a very specific and very common question: "which rows on the left have <em>no</em> counterpart on the right, at all?" This shows up constantly in real analyst work — way more often than RIGHT JOIN does.</p>`,
+    useCases: [
+      "Customers who have never placed a single order — prime targets for a win-back campaign",
+      "Products that have never sold — candidates for markdown or discontinuation",
+      "Employees not currently assigned to any active project — a staffing gap report"
+    ],
+    sql: `<span class="code-kw">SELECT</span> c.name, c.city
+<span class="code-kw">FROM</span> customers c
+<span class="code-kw">LEFT JOIN</span> orders o
+  <span class="code-kw">ON</span> c.customer_id = o.customer_id
+<span class="code-kw">WHERE</span> o.order_id <span class="code-kw">IS NULL</span>;`,
+    scenario: "The lifecycle marketing team wants a precise list: customers who signed up but have never bought anything, so they can send a first-purchase incentive.",
+    checkQ: "Only Carlos and Sofia have zero matching orders among the 5 customers. How many rows does the anti-join pattern return?",
+    checkOptions: ["0", "2", "4", "5"], correctIndex: 1,
+    checkExplain: "The anti-join keeps only left rows with no match at all. Carlos and Sofia are the only customers with zero orders, so exactly 2 rows survive the WHERE o.order_id IS NULL filter."
+  },
+
+  self: {
+    name: "SELF JOIN", short: "A table, joined to a copy of itself", color: "var(--teal)", venn: "loop",
+    leftLabel: "Employees (as Employee)", rightLabel: "Employees (as Manager)", kl: "manager_id", kr: "employee_id",
+    left: EMPLOYEES, right: EMPLOYEES, mode: "left",
+    concept: `<p class="lede">A SELF JOIN joins a table to itself — SQL doesn't know the difference, it just sees two table references, which is why you alias the same table twice and treat it as if it were two tables.</p>
+      <p>Use it whenever rows in a table relate to <em>other rows in that same table</em> — an employee to their manager, a city to the city it borders, a reply to the comment it responds to.</p>`,
+    useCases: [
+      "Org chart: pair every employee with their manager's name from the same Employees table",
+      "Find employees who share the same manager — peer groups without a separate table",
+      "Market-basket style comparisons: find pairs of products frequently appearing in the same order"
+    ],
+    sql: `<span class="code-kw">SELECT</span> e.name <span class="code-kw">AS</span> employee,
+       m.name <span class="code-kw">AS</span> manager
+<span class="code-kw">FROM</span> employees e
+<span class="code-kw">LEFT JOIN</span> employees m
+  <span class="code-kw">ON</span> e.manager_id = m.employee_id;`,
+    scenario: "HR wants a simple org chart export: every employee's name next to their manager's name, with the CEO showing up too, manager left blank.",
+    checkQ: "6 employees. Everyone has a manager except Diane, the CEO, whose manager_id is NULL. How many rows does this self LEFT JOIN return?",
+    checkOptions: ["5", "6", "12", "1"], correctIndex: 1,
+    checkExplain: "LEFT JOIN keeps every row from the 'employee' side no matter what. 5 employees match a manager row, and Diane gets a row with a NULL manager instead of being dropped. Total: 6."
+  },
+
+  cross: {
+    name: "CROSS JOIN", short: "Every combination of both tables", color: "var(--violet)", venn: "grid",
+    leftLabel: "Sizes", rightLabel: "Colors", kl: null, kr: null,
+    left: SIZES, right: COLORS, mode: "cross",
+    concept: `<p class="lede">CROSS JOIN has no join condition at all — it pairs every row on the left with every row on the right, producing a full Cartesian product. Row count = left rows &times; right rows.</p>
+      <p>It's rarely the final answer to a business question, but it's a genuinely useful building block: generate every possible combination first, then LEFT JOIN real data onto it to expose the gaps — like the zero-sale days a plain aggregate query would silently skip.</p>`,
+    useCases: [
+      "Generate every size &times; color combination when seeding a new product line's catalog rows",
+      "Build a date &times; store scaffold, then LEFT JOIN actual sales onto it to surface days with zero sales",
+      "Produce every possible pairing for A/B test cell assignment or combinatorial test design"
+    ],
+    sql: `<span class="code-kw">SELECT</span> s.label <span class="code-kw">AS</span> size,
+       c.label <span class="code-kw">AS</span> color
+<span class="code-kw">FROM</span> sizes s
+<span class="code-kw">CROSS JOIN</span> colors c;`,
+    scenario: "The catalog team is launching a new t-shirt line and needs a starter row for every size/color combination before anyone has sold a single unit.",
+    checkQ: "Sizes has 3 rows, Colors has 3 rows, and there's no join condition. How many rows does the CROSS JOIN return?",
+    checkOptions: ["3", "6", "9", "It depends on matches"], correctIndex: 2,
+    checkExplain: "CROSS JOIN pairs every row with every row: 3 sizes \u00d7 3 colors = 9 rows. There's no matching logic involved at all — just multiplication."
+  }
+};
+
+/* ============================================================
+   ICON GLYPHS (mini Venn / relationship diagrams)
+   ============================================================ */
+function iconGlyph(type, accent){
+  const stroke = "var(--text-faint)";
+  switch(type){
+    case "overlap": // INNER
+      return `<circle cx="-8" cy="0" r="14" fill="${accent}" opacity="0.32" stroke="${stroke}" stroke-width="1.2"/>
+              <circle cx="8" cy="0" r="14" fill="${accent}" opacity="0.32" stroke="${stroke}" stroke-width="1.2"/>`;
+    case "left-full": // LEFT
+      return `<circle cx="-8" cy="0" r="14" fill="${accent}" opacity="0.85"/>
+              <circle cx="8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2"/>
+              <circle cx="-8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2"/>`;
+    case "right-full": // RIGHT
+      return `<circle cx="8" cy="0" r="14" fill="${accent}" opacity="0.85"/>
+              <circle cx="-8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2"/>
+              <circle cx="8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2"/>`;
+    case "union": // FULL OUTER
+      return `<circle cx="-8" cy="0" r="14" fill="${accent}" opacity="0.5"/>
+              <circle cx="8" cy="0" r="14" fill="${accent}" opacity="0.5"/>
+              <circle cx="-8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2"/>
+              <circle cx="8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2"/>`;
+    case "left-only": // ANTI
+      return `<circle cx="-8" cy="0" r="14" fill="${accent}" opacity="0.85"/>
+              <circle cx="8" cy="0" r="14" fill="var(--icon-erase, var(--panel-raised))"/>
+              <circle cx="8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2" stroke-dasharray="2.5 2.5"/>
+              <circle cx="-8" cy="0" r="14" fill="none" stroke="${stroke}" stroke-width="1.2"/>`;
+    case "loop": // SELF
+      return `<circle cx="0" cy="0" r="14" fill="none" stroke="${accent}" stroke-width="2"/>
+              <path d="M 8 -10 A 10 10 0 1 1 -4 -13" fill="none" stroke="${accent}" stroke-width="2" stroke-linecap="round"/>
+              <path d="M -4 -13 L -8 -16 M -4 -13 L -2 -18" stroke="${accent}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    case "grid": // CROSS
+      return [-12,0,12].map(x => [-12,0,12].map(y =>
+        `<rect x="${x-4}" y="${y-4}" width="8" height="8" rx="1.5" fill="${accent}" opacity="0.55"/>`).join("")).join("");
+    default: return "";
+  }
+}
+function vennIconSVG(type, accent, size, eraseColor){
+  const erase = eraseColor || "var(--panel-raised)";
+  return `<svg viewBox="-20 -20 40 40" width="${size}" height="${size}" style="--icon-erase:${erase}">${iconGlyph(type, accent)}</svg>`;
+}
+const VENN_CAPTION = {
+  "overlap":    "Shaded = kept: only rows where both circles agree.",
+  "left-full":  "Shaded = kept: the whole left circle, matched piece filled in.",
+  "right-full": "Shaded = kept: the whole right circle, matched piece filled in.",
+  "union":      "Shaded = kept: everything in either circle, matched where they meet.",
+  "left-only":  "Shaded = kept: the left circle, minus wherever the right circle overlaps it.",
+  "loop":       "One table, referenced twice — playing two different roles at once.",
+  "grid":       "No matching logic — every left item paired with every right item."
+};
+
+/* ============================================================
+   MAP VIEW
+   ============================================================ */
+const NODE_POS = {
+  inner: { x:500, y:110 },
+  left:  { x:680, y:197 },
+  full:  { x:724, y:391 },
+  right: { x:600, y:547 },
+  anti:  { x:400, y:547 },
+  self:  { x:276, y:391 },
+  cross: { x:320, y:197 }
+};
+const NODE_TAG = {
+  inner: "Matches only", left: "All of left", right: "All of right",
+  full: "Everything, both sides", anti: "Left, unmatched only",
+  self: "A table meets itself", cross: "Every combination"
+};
+const HUB = { x:500, y:340, r:74 };
+const NODE_W = 172, NODE_H = 88;
+
+function buildMap(){
+  const svg = document.getElementById("map-svg");
+  let lines = "", nodes = "";
+
+  JOIN_ORDER.forEach(key => {
+    const p = NODE_POS[key];
+    const dx = p.x - HUB.x, dy = p.y - HUB.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    const ux = dx/dist, uy = dy/dist;
+    const sx = HUB.x + ux*HUB.r, sy = HUB.y + uy*HUB.r;
+    const mx = HUB.x + ux*(dist*0.58), my = HUB.y + uy*(dist*0.58);
+    lines += `<path class="connector-line" d="M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${p.x} ${p.y}"/>
+      <g transform="translate(${mx.toFixed(1)},${my.toFixed(1)}) rotate(45)"><rect class="connector-dot" x="-6" y="-6" width="12" height="12" rx="2"/></g>`;
+  });
+
+  JOIN_ORDER.forEach(key => {
+    const cfg = JOIN_CONFIG[key];
+    const p = NODE_POS[key];
+    nodes += `
+    <g class="join-node" id="node-${key}" data-type="${key}" tabindex="0" role="listitem"
+       aria-label="${cfg.name} — open lesson" style="--node-color:${cfg.color}"
+       transform="translate(${p.x - NODE_W/2}, ${p.y - NODE_H/2})">
+      <rect class="card-bg" x="0" y="0" width="${NODE_W}" height="${NODE_H}" rx="16"/>
+      <rect x="0" y="0" width="${NODE_W}" height="4" rx="2" fill="${cfg.color}"/>
+      <text class="card-title" x="16" y="36" font-size="13.5">${cfg.name}</text>
+      <text class="card-sub" x="16" y="56" font-size="10.5">${NODE_TAG[key]}</text>
+      <g transform="translate(${NODE_W-30}, ${NODE_H-22}) scale(0.7)">${iconGlyph(cfg.venn, cfg.color)}</g>
+      <g class="check-badge" transform="translate(${NODE_W-16}, 16)">
+        <circle r="9" fill="var(--teal)"/>
+        <path d="M -4 0 L -1 3.2 L 4.2 -3.2" stroke="#0b1220" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </g>
+    </g>`;
+  });
+
+  svg.innerHTML = `
+    <g>${lines}</g>
+    <g class="hub">
+      <circle class="hub-ring" cx="${HUB.x}" cy="${HUB.y}" r="${HUB.r}"/>
+      <text class="hub-label" x="${HUB.x}" y="${HUB.y-2}" font-size="16">SQL</text>
+      <text class="hub-sub" x="${HUB.x}" y="${HUB.y+16}" font-size="10">JOINS</text>
+    </g>
+    <g>${nodes}</g>`;
+
+  svg.querySelectorAll(".join-node").forEach(node => {
+    node.addEventListener("click", () => openDetail(node.dataset.type));
+    node.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); openDetail(node.dataset.type); } });
+  });
+}
+
+function buildLegend(){
+  const legend = document.getElementById("map-legend");
+  legend.innerHTML = JOIN_ORDER.map(key => {
+    const cfg = JOIN_CONFIG[key];
+    return `<span><i style="background:${cfg.color}"></i>${cfg.name}</span>`;
+  }).join("");
+}
+
+/* ============================================================
+   SHARED HELPERS: columns, role naming, generic table rendering
+   ============================================================ */
+function roleName(label){
+  const m = label.match(/\(as (.+)\)/);
+  return m ? m[1] : label;
+}
+function formatKey(key){
+  let s = key.replace(/_id$/i, " ID");
+  s = s.replace(/_/g, " ");
+  s = s.replace(/\b\w/g, c => c.toUpperCase());
+  return s;
+}
+function renderStaticTable(rows, idPrefix){
+  if (!rows.length) return `<p style="color:var(--text-faint);font-family:var(--font-mono);font-size:13px;">(empty)</p>`;
+  const cols = Object.keys(rows[0]);
+  let html = `<table class="data-table"><thead><tr>${cols.map(c => `<th>${formatKey(c)}</th>`).join("")}</tr></thead><tbody>`;
+  rows.forEach((row, i) => {
+    html += `<tr id="${idPrefix}-${i}">${cols.map(c => `<td>${row[c]}</td>`).join("")}</tr>`;
+  });
+  html += `</tbody></table>`;
+  return html;
+}
+function buildResultColumns(cfg){
+  const lRole = roleName(cfg.leftLabel), rRole = roleName(cfg.rightLabel);
+  const lKeys = Object.keys(cfg.left[0]), rKeys = Object.keys(cfg.right[0]);
+  return {
+    lKeys, rKeys,
+    headers: [ ...lKeys.map(k => `${lRole}: ${formatKey(k)}`), ...rKeys.map(k => `${rRole}: ${formatKey(k)}`) ]
+  };
+}
+function resultRowCells(cfg, cols, leftRow, rightRow){
+  const lc = cols.lKeys.map(k => leftRow ? leftRow[k] : null);
+  const rc = cols.rKeys.map(k => rightRow ? rightRow[k] : null);
+  return [...lc, ...rc];
+}
+function renderResultTableFull(cfg, pairs){
+  const cols = buildResultColumns(cfg);
+  let html = `<table class="data-table"><thead><tr>${cols.headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody id="result-body">`;
+  pairs.forEach(pair => {
+    const cells = resultRowCells(cfg, cols, pair.left, pair.right);
+    html += `<tr>${cells.map(v => v === null || v === undefined ? `<td class="null-cell">NULL</td>` : `<td>${v}</td>`).join("")}</tr>`;
+  });
+  html += `</tbody></table>`;
+  return html;
+}
+
+/* ============================================================
+   DETAIL VIEW — state + navigation
+   ============================================================ */
+const visited = new Set();
+let currentType = null;
+let currentTab = "concept";
+
+function openDetail(type){
+  currentType = type;
+  visited.add(type);
+  document.getElementById("node-" + type)?.classList.add("visited");
+  document.getElementById("visited-count").textContent = visited.size;
+
+  const cfg = JOIN_CONFIG[type];
+  document.getElementById("detail-eyebrow").textContent = "Join type";
+  document.getElementById("detail-eyebrow").style.color = cfg.color;
+  document.getElementById("detail-title").textContent = cfg.name;
+  document.querySelectorAll(".detail-title-block, .tab-btn.active, #view-detail").forEach(el => el.style.setProperty("--type-color", cfg.color));
+  document.getElementById("view-detail").style.setProperty("--type-color", cfg.color);
+
+  buildProgressRail(type);
+  renderConceptPanel(cfg);
+  renderExamplePanel(cfg);
+  renderCheckPanel(cfg);
+  setupSimulation(cfg);
+
+  switchTab("concept");
+  document.getElementById("view-map").classList.remove("active");
+  document.getElementById("view-detail").classList.add("active");
+  window.scrollTo({ top:0, behavior:"smooth" });
+}
+
+function backToMap(){
+  document.getElementById("view-detail").classList.remove("active");
+  document.getElementById("view-map").classList.add("active");
+  stopSimTimer();
+}
+
+function buildProgressRail(activeType){
+  const rail = document.getElementById("progress-rail");
+  rail.innerHTML = JOIN_ORDER.map(key => {
+    let cls = "progress-dot";
+    if (key === activeType) cls += " current";
+    else if (visited.has(key)) cls += " done";
+    return `<span class="${cls}" title="${JOIN_CONFIG[key].name}"></span>`;
+  }).join("");
+}
+
+function switchTab(tab){
+  currentTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+  document.getElementById("panel-" + tab).classList.add("active");
+}
+
+/* ============================================================
+   CONCEPT TAB
+   ============================================================ */
+function renderConceptPanel(cfg){
+  const rowCount = runJoinEngine(cfg.mode, cfg.left, cfg.right, cfg.kl, cfg.kr).length;
+  document.getElementById("panel-concept").innerHTML = `
+    <div class="panel-card">
+      <div class="concept-grid">
+        <div class="concept-text">
+          ${cfg.concept}
+          <div class="use-cases">
+            <h4>Where this shows up</h4>
+            <ul>${cfg.useCases.map(u => `<li>${u}</li>`).join("")}</ul>
+          </div>
+        </div>
+        <div class="venn-stage">
+          ${vennIconSVG(cfg.venn, cfg.color, 180)}
+          <div class="venn-caption">${VENN_CAPTION[cfg.venn]}</div>
+          <div class="row-count-fact">On the sample data → <strong>${rowCount} row${rowCount===1?"":"s"}</strong> returned</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ============================================================
+   EXAMPLE TAB
+   ============================================================ */
+function renderExamplePanel(cfg){
+  const pairs = runJoinEngine(cfg.mode, cfg.left, cfg.right, cfg.kl, cfg.kr);
+  document.getElementById("panel-example").innerHTML = `
+    <div class="panel-card">
+      <div class="example-scenario">${cfg.scenario}</div>
+      <pre class="code-block">${cfg.sql}</pre>
+      <div class="example-result">
+        <h4>Result &middot; ${pairs.length} row${pairs.length===1?"":"s"}</h4>
+        ${renderResultTableFull(cfg, pairs)}
+      </div>
+    </div>`;
+}
+
+/* ============================================================
+   CHECK TAB
+   ============================================================ */
+function renderCheckPanel(cfg){
+  document.getElementById("panel-check").innerHTML = `
+    <div class="panel-card">
+      <div class="check-q">${cfg.checkQ}</div>
+      <div class="check-options">
+        ${cfg.checkOptions.map((opt, i) => `<button class="check-option" data-idx="${i}">${opt}</button>`).join("")}
+      </div>
+      <div class="check-feedback" id="check-feedback"></div>
+      <div class="next-nav"><button class="next-btn" id="next-join-btn" style="display:none;">Next join type &rarr;</button></div>
+    </div>`;
+
+  document.querySelectorAll(".check-option").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.idx);
+      document.querySelectorAll(".check-option").forEach(b => b.disabled = true);
+      const feedback = document.getElementById("check-feedback");
+      if (idx === cfg.correctIndex){
+        btn.classList.add("correct");
+        feedback.className = "check-feedback show good";
+        feedback.innerHTML = `<strong>Correct.</strong> ${cfg.checkExplain}`;
+      } else {
+        btn.classList.add("incorrect");
+        document.querySelector(`.check-option[data-idx="${cfg.correctIndex}"]`).classList.add("correct");
+        feedback.className = "check-feedback show bad";
+        feedback.innerHTML = `<strong>Not quite.</strong> ${cfg.checkExplain}`;
+      }
+      const nextBtn = document.getElementById("next-join-btn");
+      nextBtn.style.display = "inline-flex";
+      const pos = JOIN_ORDER.indexOf(currentType);
+      const nextType = JOIN_ORDER[pos + 1];
+      nextBtn.textContent = nextType ? `Next: ${JOIN_CONFIG[nextType].name} \u2192` : "Back to map \u2192";
+      nextBtn.onclick = () => nextType ? openDetail(nextType) : backToMap();
+    });
+  });
+}
+
+/* ============================================================
+   SIMULATE TAB — animated step engine
+   ============================================================ */
+let sim = { cfg:null, steps:[], idx:0, timer:null, playing:false, cols:null, addedCount:0 };
+
+function setupSimulation(cfg){
+  stopSimTimer();
+  sim = {
+    cfg, steps: getSteps(cfg.mode, cfg.left, cfg.right, cfg.kl, cfg.kr),
+    idx: 0, timer: null, playing: false, cols: buildResultColumns(cfg), addedCount: 0
+  };
+
+  document.getElementById("panel-simulate").innerHTML = `
+    <div class="panel-card">
+      <div class="sim-toolbar">
+        <button class="sim-btn primary" id="sim-play">&#9654; Start</button>
+        <button class="sim-btn" id="sim-step">Step</button>
+        <button class="sim-btn" id="sim-skip">Skip to end</button>
+        <button class="sim-btn" id="sim-reset">&#8635; Reset</button>
+        <span class="sim-status" id="sim-status">Step 0 of ${sim.steps.length}</span>
+      </div>
+      <div class="sim-tables">
+        <div class="sim-table-block">
+          <h4><span>${cfg.leftLabel}</span></h4>
+          <div id="sim-left-table">${renderStaticTable(cfg.left, "row-L")}</div>
+        </div>
+        <div class="sim-table-block">
+          <h4><span>${cfg.rightLabel}</span></h4>
+          <div id="sim-right-table">${renderStaticTable(cfg.right, "row-R")}</div>
+        </div>
+      </div>
+      <div class="sim-feed" id="sim-feed">Press <span class="hl">Start</span> to begin scanning rows, row by row.</div>
+      <div class="sim-result">
+        <h4 id="sim-result-heading">Result &middot; 0 rows so far</h4>
+        <table class="data-table"><thead><tr>${sim.cols.headers.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody id="sim-result-body"></tbody></table>
+      </div>
+    </div>`;
+
+  document.getElementById("sim-play").addEventListener("click", toggleSimPlay);
+  document.getElementById("sim-step").addEventListener("click", () => { pauseSim(); stepSim(); });
+  document.getElementById("sim-skip").addEventListener("click", skipSim);
+  document.getElementById("sim-reset").addEventListener("click", () => setupSimulation(cfg));
+}
+
+function findIndex(arr, row){ return arr.indexOf(row); }
+
+function clearScanClasses(){
+  document.querySelectorAll("#sim-left-table tr, #sim-right-table tr").forEach(tr => tr.classList.remove("row-scanning","row-matched","row-matched-teal","row-unmatched","row-rejected","row-dim"));
+}
+
+function setFeed(html){ const f = document.getElementById("sim-feed"); if (f) f.innerHTML = html; }
+function updateSimStatus(){
+  const s = document.getElementById("sim-status");
+  if (s) s.textContent = sim.idx >= sim.steps.length ? `Done — ${sim.addedCount} row${sim.addedCount===1?"":"s"} produced` : `Step ${sim.idx + 1} of ${sim.steps.length}`;
+  const h = document.getElementById("sim-result-heading");
+  if (h) h.textContent = `Result \u00b7 ${sim.addedCount} row${sim.addedCount===1?"":"s"} so far`;
+}
+
+function appendResultRow(leftRow, rightRow){
+  const cells = resultRowCells(sim.cfg, sim.cols, leftRow, rightRow);
+  const tr = document.createElement("tr");
+  tr.className = "result-row-enter";
+  tr.innerHTML = cells.map(v => v === null || v === undefined ? `<td class="null-cell">NULL</td>` : `<td>${v}</td>`).join("");
+  document.getElementById("sim-result-body").appendChild(tr);
+  sim.addedCount++;
+}
+
+function stepSim(){
+  if (sim.idx >= sim.steps.length) return;
+  clearScanClasses();
+  const step = sim.steps[sim.idx];
+  const cfg = sim.cfg;
+
+  if (step.side === "left"){
+    const li = findIndex(cfg.left, step.row);
+    document.getElementById("row-L-" + li)?.classList.add("row-scanning");
+  } else {
+    const ri = findIndex(cfg.right, step.row);
+    document.getElementById("row-R-" + ri)?.classList.add("row-scanning");
+  }
+
+  if (step.cross){
+    step.matches.forEach(r => {
+      const ri = findIndex(cfg.right, r);
+      document.getElementById("row-R-" + ri)?.classList.add("row-matched");
+      appendResultRow(step.row, r);
+    });
+    setFeed(`<span class="hl">${step.row.label ?? step.row.name}</span> pairs with every row in ${cfg.rightLabel} \u2014 ${step.matches.length} combinations added.`);
+  } else if (step.isAnti){
+    if (step.unmatched){
+      appendResultRow(step.row, null);
+      const li = findIndex(cfg.left, step.row);
+      document.getElementById("row-L-" + li)?.classList.add("row-matched");
+      setFeed(`<span class="hl">${step.row.name}</span> has no match in ${cfg.rightLabel} \u2192 kept.`);
+    } else {
+      const li = findIndex(cfg.left, step.row);
+      document.getElementById("row-L-" + li)?.classList.add("row-rejected");
+      step.matches.forEach(r => { const ri = findIndex(cfg.right, r); document.getElementById("row-R-" + ri)?.classList.add("row-dim"); });
+      setFeed(`<span class="hl">${step.row.name}</span> has a match in ${cfg.rightLabel} \u2192 excluded from the anti-join.`);
+    }
+  } else if (step.rightOnly){
+    const ri = findIndex(cfg.right, step.row);
+    document.getElementById("row-R-" + ri)?.classList.add("row-unmatched");
+    appendResultRow(null, step.row);
+    setFeed(`This ${roleName(cfg.rightLabel)} row has no match on the left \u2014 included with NULLs on the left side.`);
+  } else if (step.matches.length){
+    step.matches.forEach(m => {
+      if (step.side === "left"){
+        const ri = findIndex(cfg.right, m);
+        document.getElementById("row-R-" + ri)?.classList.add("row-matched");
+        appendResultRow(step.row, m);
+      } else {
+        const li = findIndex(cfg.left, m);
+        document.getElementById("row-L-" + li)?.classList.add("row-matched-teal");
+        appendResultRow(m, step.row);
+      }
+    });
+    const label = step.row.name ?? step.row.label;
+    setFeed(`<span class="hl">${label}</span> found ${step.matches.length} match${step.matches.length===1?"":"es"} \u2192 added to the result.`);
+  } else if (step.unmatched){
+    if (cfg.mode === "inner"){
+      if (step.side === "left") document.getElementById("row-L-" + findIndex(cfg.left, step.row))?.classList.add("row-rejected");
+      setFeed(`No match found \u2192 excluded (INNER JOIN drops unmatched rows).`);
+    } else {
+      if (step.side === "left"){
+        document.getElementById("row-L-" + findIndex(cfg.left, step.row))?.classList.add("row-unmatched");
+        appendResultRow(step.row, null);
+      } else {
+        document.getElementById("row-R-" + findIndex(cfg.right, step.row))?.classList.add("row-unmatched");
+        appendResultRow(null, step.row);
+      }
+      setFeed(`No match found \u2192 kept, with NULL on the unmatched side.`);
+    }
+  }
+
+  sim.idx++;
+  updateSimStatus();
+  if (sim.idx >= sim.steps.length){ pauseSim(); document.getElementById("sim-play").disabled = true; document.getElementById("sim-step").disabled = true; }
+}
+
+function toggleSimPlay(){ sim.playing ? pauseSim() : playSim(); }
+function playSim(){
+  if (sim.idx >= sim.steps.length) return;
+  sim.playing = true;
+  document.getElementById("sim-play").innerHTML = "&#10074;&#10074; Pause";
+  sim.timer = setInterval(() => { stepSim(); if (sim.idx >= sim.steps.length) pauseSim(); }, 1100);
+}
+function pauseSim(){
+  sim.playing = false;
+  stopSimTimer();
+  const btn = document.getElementById("sim-play");
+  if (btn) btn.innerHTML = "&#9654; Start";
+}
+function stopSimTimer(){ if (sim.timer){ clearInterval(sim.timer); sim.timer = null; } }
+function skipSim(){
+  pauseSim();
+  while (sim.idx < sim.steps.length) stepSim();
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+document.addEventListener("DOMContentLoaded", () => {
+  buildMap();
+  buildLegend();
+  document.getElementById("back-to-map").addEventListener("click", backToMap);
+  document.querySelectorAll(".tab-btn").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.tab)));
+});
+</script>
+</body>
+</html>
